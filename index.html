@@ -38,11 +38,11 @@ button:disabled{opacity:.6}
 var SHOP_LAT=29.9943, SHOP_LON=31.1476, MAX_M=40;
 var FORM="https://docs.google.com/forms/d/e/1FAIpQLSf-Hhva9pNkH3DjOjZ7vF9caMxeadyKechD4cbCXG_NuRaPfw/formResponse";
 var TEST=location.hash==="#test";
-var LOCK_MS=12*3600*1000, LK="att_last_v1";
+var LOCK_MS=12*3600*1000, LK="att_last_v1"; var LOCK_EPOCH=1796049482808;
 var RESET_HASH="806d299d9e4d7269a7f8604c309b89da4e41a6f10161d33140f297fefffe53fc";
 function readLock(){var v=null;try{v=localStorage.getItem(LK)}catch(e){}
 if(!v){var m=document.cookie.match(/(?:^|; )att_last_v1=([^;]*)/);if(m)v=decodeURIComponent(m[1])}
-if(!v)return null;var a=v.split("|"),t=parseInt(a[0],10);if(!t)return null;return {t:t,name:a[1]||"",type:a[2]||""}}
+if(!v)return null;var a=v.split("|"),t=parseInt(a[0],10);if(!t||t<LOCK_EPOCH)return null;return {t:t,name:a[1]||"",type:a[2]||""}}
 function writeLock(name,type){var v=Date.now()+"|"+name+"|"+type;try{localStorage.setItem(LK,v)}catch(e){}
 document.cookie="att_last_v1="+encodeURIComponent(v)+"; max-age="+(LOCK_MS/1000)+"; path=/; SameSite=Lax"}
 function clearLock(){try{localStorage.removeItem(LK)}catch(e){}document.cookie="att_last_v1=; max-age=0; path=/"}
