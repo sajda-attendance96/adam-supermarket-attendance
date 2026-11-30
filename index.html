@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سوبرماركت آدم - دفتر الحضور والانصراف</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;background:#f4f1ea;margin:0;padding:16px;color:#222}
+.card{max-width:420px;margin:0 auto;background:#fff;border-radius:14px;padding:20px;box-shadow:0 1px 6px #0002}
+h1{font-size:22px;margin:0 0 14px}
+label{display:block;margin:14px 0 6px;font-weight:600}
+select,input[type=text],input[type=password],input[type=tel]{width:100%;box-sizing:border-box;padding:12px;font-size:17px;border:1px solid #bbb;border-radius:8px}
+.types{display:flex;gap:10px}
+.types label{flex:1;margin:0;font-weight:600;border:1px solid #bbb;border-radius:8px;padding:12px;text-align:center}
+button{width:100%;margin-top:18px;padding:14px;font-size:18px;border:0;border-radius:10px;background:#1a6b4a;color:#fff}
+button:disabled{opacity:.6}
+#msg{margin-top:14px;padding:12px;border-radius:8px;display:none;line-height:1.6}
+.ok{background:#e1f5e8;color:#145a35}.err{background:#fde7e7;color:#8a1c1c}.info{background:#eef2fb;color:#233}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>سوبرماركت آدم - دفتر الحضور والانصراف</h1>
+<label for="name">الاسم</label>
+<select id="name"><option value="">اختار اسمك</option>
+<option>معتصم علي</option><option>يحي خليفة</option><option>ابراهيم عبد الرحمن</option><option>محمد بدوي</option><option>محمد عمر</option></select>
+<label for="code">كود المحل</label>
+<input id="code" type="tel" inputmode="numeric" autocomplete="off">
+<label>النوع</label>
+<div class="types">
+<label><input type="radio" name="t" value="حضور"> حضور</label>
+<label><input type="radio" name="t" value="انصراف"> انصراف</label>
+</div>
+<button id="go" type="button">تسجيل</button>
+<div id="msg"></div>
+</div>
+<script>
+var SHOP_LAT=29.9943, SHOP_LON=31.1476, MAX_M=40;
+var FORM="https://docs.google.com/forms/d/e/1FAIpQLSf-Hhva9pNkH3DjOjZ7vF9caMxeadyKechD4cbCXG_NuRaPfw/formResponse";
+var TEST=location.hash==="#test";
+var LOCK_MS=12*3600*1000, LK="att_last_v1";
+var RESET_HASH="806d299d9e4d7269a7f8604c309b89da4e41a6f10161d33140f297fefffe53fc";
+function readLock(){var v=null;try{v=localStorage.getItem(LK)}catch(e){}
+if(!v){var m=document.cookie.match(/(?:^|; )att_last_v1=([^;]*)/);if(m)v=decodeURIComponent(m[1])}
+if(!v)return null;var a=v.split("|"),t=parseInt(a[0],10);if(!t)return null;return {t:t,name:a[1]||"",type:a[2]||""}}
+function writeLock(name,type){var v=Date.now()+"|"+name+"|"+type;try{localStorage.setItem(LK,v)}catch(e){}
+document.cookie="att_last_v1="+encodeURIComponent(v)+"; max-age="+(LOCK_MS/1000)+"; path=/; SameSite=Lax"}
+function clearLock(){try{localStorage.removeItem(LK)}catch(e){}document.cookie="att_last_v1=; max-age=0; path=/"}
+function lockLeft(){var l=readLock();if(!l)return 0;var left=LOCK_MS-(Date.now()-l.t);return left>0?left:0}
+function fmt(ms){var h=Math.floor(ms/3600000),m=Math.ceil((ms%3600000)/60000);if(m===60){h++;m=0}return ((h?h+" ساعة ":"")+(m?m+" دقيقة":"")).trim()}
+function applyLock(){var left=lockLeft();if(!left)return false;var l=readLock();
+$("go").disabled=true;show("الجهاز ده سجّل ("+l.type+" - "+l.name+") من شوية. مينفعش تسجيل تاني من نفس الجهاز غير بعد "+fmt(left)+".","info");return true}
+async function sha(t){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
+(async function(){var m=location.hash.match(/^#reset=(.+)$/);if(m&&RESET_HASH&&(await sha(m[1]))===RESET_HASH){clearLock();history.replaceState(null,"",location.pathname);show("تم فتح الجهاز ده للتسجيل.","ok");return}
+if(!TEST)applyLock()})();
+function $(i){return document.getElementById(i)}
+function show(t,c){var m=$("msg");m.className=c;m.textContent=t;m.style.display="block"}
+function dist(a,b,c,d){var R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r;
+var h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)*Math.sin(y/2);
+return 2*R*Math.asin(Math.sqrt(h))}
+function getPos(hi,ms){return new Promise(function(res,rej){
+navigator.geolocation.getCurrentPosition(res,rej,{enableHighAccuracy:hi,timeout:ms,maximumAge:0})})}
+var INAPP=/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(navigator.userAgent);
+var HINT=INAPP?" لو الصفحة مفتوحة من جوه واتساب، افتحيها من القايمة (⋮ أو ...) واختاري «فتح في كروم» أو «فتح في سفاري».":"";
+function why(e){
+if(!e||e.code===-1)return "المتصفح ده مش بيدعم تحديد الموقع. افتح اللينك في كروم أو سفاري."+HINT;
+if(e.code===1)return "الموقع مش مسموح. اسمح للصفحة بالموقع (لما الموبايل يسأل، اختار «سماح»). ولو ضغطت «رفض» قبل كده: من إعدادات المتصفح للموقع اختار سماح، وتأكد إن الـGPS شغال."+HINT;
+if(e.code===2)return "الموبايل مش لاقي إشارة موقع. شغّل الـGPS (Location) وقرّب من شباك أو باب المحل وجرّب تاني."+HINT;
+if(e.code===3)return "الموقع اتأخر. شغّل الـGPS وجرّب تاني من قرب الباب."+HINT;
+return "حصلت مشكلة في تحديد الموقع. جرّب تاني."+HINT}
+$("go").onclick=async function(){
+var name=$("name").value, code=$("code").value.trim(), r=document.querySelector("input[name=t]:checked");
+if(!name||!code||!r){show("كمّل الاسم والكود واختار حضور أو انصراف.","err");return}
+if(code!=="5173"){show("كود المحل غلط.","err");return}
+if(!TEST&&applyLock())return;
+var b=$("go");b.disabled=true;show("بتأكد من مكانك... اسمح للموقع لما الموبايل يسأل. ممكن ياخد لحد نص دقيقة.","info");
+if(!navigator.geolocation){b.disabled=false;show(why({code:-1}),"err");return}
+var p;
+try{p=await getPos(true,15000)}catch(e1){
+if(e1&&e1.code===1){b.disabled=false;show(why(e1),"err");return}
+try{p=await getPos(false,20000)}catch(e2){b.disabled=false;show(why(e2),"err");return}}
+var d=dist(p.coords.latitude,p.coords.longitude,SHOP_LAT,SHOP_LON), acc=p.coords.accuracy||0;
+var ok=acc<=100&&(d-Math.min(acc,20))<=MAX_M;
+if(TEST)show("اختبار: المسافة "+Math.round(d)+" متر، الدقة "+Math.round(acc)+" متر، "+(ok?"جوه المحل":(acc>100?"الدقة ضعيفة":"بعيد"))+" (مفيش إرسال)",ok?"ok":"err");
+if(!ok&&acc>100){b.disabled=false;if(!TEST)show("دقة الموقع ضعيفة ("+Math.round(acc)+" متر). افتح الـGPS وقرّب من الباب وجرّب تاني.","err");return}
+if(!ok){b.disabled=false;if(!TEST)show("انت مش في المحل حسب الموبايل (بعيد حوالي "+Math.round(d)+" متر، ودقة الموقع "+Math.round(acc)+" متر). لو انت جوه المحل، افتح الـGPS وقرّب من الباب وجرّب تاني.","err");return}
+if(TEST){b.disabled=false;return}
+var f=new URLSearchParams();
+f.append("entry.1290060774",name);f.append("entry.1967929438","1ad176ec4ba1eee4");f.append("entry.1764028682",r.value);
+f.append("fvv","1");f.append("pageHistory","0");
+try{await fetch(FORM,{method:"POST",mode:"no-cors",body:f});
+writeLock(name,r.value);b.disabled=true;
+show("تم تسجيل "+r.value+" ل"+name+". شكراً.","ok");
+}catch(e){b.disabled=false;show("حصلت مشكلة في الإرسال. جرّب تاني.","err")}
+};
+</script>
+</body>
+</html>
