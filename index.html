@@ -40,19 +40,25 @@ var FORM="https://docs.google.com/forms/d/e/1FAIpQLSf-Hhva9pNkH3DjOjZ7vF9caMxead
 var TEST=location.hash==="#test";
 var LOCK_MS=12*3600*1000, LK="att_last_v1"; var LOCK_EPOCH=1796049482808;
 var RESET_HASH="806d299d9e4d7269a7f8604c309b89da4e41a6f10161d33140f297fefffe53fc";
-function readLock(){var v=null;try{v=localStorage.getItem(LK)}catch(e){}
-if(!v){var m=document.cookie.match(/(?:^|; )att_last_v1=([^;]*)/);if(m)v=decodeURIComponent(m[1])}
-if(!v)return null;var a=v.split("|"),t=parseInt(a[0],10);if(!t||t<LOCK_EPOCH)return null;return {t:t,name:a[1]||"",type:a[2]||""}}
-function writeLock(name,type){var v=Date.now()+"|"+name+"|"+type;try{localStorage.setItem(LK,v)}catch(e){}
-document.cookie="att_last_v1="+encodeURIComponent(v)+"; max-age="+(LOCK_MS/1000)+"; path=/; SameSite=Lax"}
-function clearLock(){try{localStorage.removeItem(LK)}catch(e){}document.cookie="att_last_v1=; max-age=0; path=/"}
-function lockLeft(){var l=readLock();if(!l)return 0;var left=LOCK_MS-(Date.now()-l.t);return left>0?left:0}
+var KEYS={"حضور":"att_in_v2","انصراف":"att_out_v2"}, OUT_MAX_MS=20*3600*1000;
+function rawGet(k){var v=null;try{v=localStorage.getItem(k)}catch(e){}
+if(!v){var m=document.cookie.match(new RegExp("(?:^|; )"+k+"=([^;]*)"));if(m)v=decodeURIComponent(m[1])}return v}
+function parse(v){if(!v)return null;var a=v.split("|"),t=parseInt(a[0],10);if(!t||t<LOCK_EPOCH)return null;return {t:t,name:a[1]||"",type:a[2]||""}}
+function readLock(type){var l=parse(rawGet(KEYS[type]));if(l)return l;
+var o=parse(rawGet("att_last_v1"));if(o&&o.type===type)return o;return null}
+function writeLock(name,type){var v=Date.now()+"|"+name+"|"+type,k=KEYS[type];try{localStorage.setItem(k,v)}catch(e){}
+document.cookie=k+"="+encodeURIComponent(v)+"; max-age="+(OUT_MAX_MS/1000)+"; path=/; SameSite=Lax"}
+function clearLock(){var ks=["att_in_v2","att_out_v2","att_last_v1"];ks.forEach(function(k){try{localStorage.removeItem(k)}catch(e){}document.cookie=k+"=; max-age=0; path=/"})}
+function lockLeft(){return 0}
 function fmt(ms){var h=Math.floor(ms/3600000),m=Math.ceil((ms%3600000)/60000);if(m===60){h++;m=0}return ((h?h+" ساعة ":"")+(m?m+" دقيقة":"")).trim()}
-function applyLock(){var left=lockLeft();if(!left)return false;var l=readLock();
-$("go").disabled=true;show("الجهاز ده سجّل ("+l.type+" - "+l.name+") من شوية. مينفعش تسجيل تاني من نفس الجهاز غير بعد "+fmt(left)+".","info");return true}
+function checkLock(type){var now=Date.now(),inn=readLock("حضور"),out=readLock("انصراف");
+if(type==="حضور"){if(inn&&now-inn.t<LOCK_MS){show("الجهاز ده سجّل حضور ("+inn.name+") من شوية. مينفعش حضور تاني غير بعد "+fmt(LOCK_MS-(now-inn.t))+".","info");return true}return false}
+if(!inn||now-inn.t>OUT_MAX_MS){show("مينفعش انصراف قبل ما تسجل حضور من الجهاز ده. سجّل حضور الأول.","info");return true}
+if(out&&out.t>inn.t){show("الجهاز ده سجّل انصراف ("+out.name+") بعد آخر حضور. مينفعش انصراف تاني قبل حضور جديد.","info");return true}
+return false}
 async function sha(t){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
 (async function(){var m=location.hash.match(/^#reset=(.+)$/);if(m&&RESET_HASH&&(await sha(m[1]))===RESET_HASH){clearLock();history.replaceState(null,"",location.pathname);show("تم فتح الجهاز ده للتسجيل.","ok");return}
-if(!TEST)applyLock()})();
+})();
 function $(i){return document.getElementById(i)}
 function show(t,c){var m=$("msg");m.className=c;m.textContent=t;m.style.display="block"}
 function dist(a,b,c,d){var R=6371000,r=Math.PI/180,x=(c-a)*r,y=(d-b)*r;
@@ -72,7 +78,7 @@ $("go").onclick=async function(){
 var name=$("name").value, code=$("code").value.trim(), r=document.querySelector("input[name=t]:checked");
 if(!name||!code||!r){show("كمّل الاسم والكود واختار حضور أو انصراف.","err");return}
 if(code!=="5173"){show("كود المحل غلط.","err");return}
-if(!TEST&&applyLock())return;
+if(!TEST&&checkLock(r.value))return;
 var b=$("go");b.disabled=true;show("بتأكد من مكانك... اسمح للموقع لما الموبايل يسأل. ممكن ياخد لحد نص دقيقة.","info");
 if(!navigator.geolocation){b.disabled=false;show(why({code:-1}),"err");return}
 var p;
@@ -89,7 +95,7 @@ var f=new URLSearchParams();
 f.append("entry.1290060774",name);f.append("entry.1967929438","1ad176ec4ba1eee4");f.append("entry.1764028682",r.value);
 f.append("fvv","1");f.append("pageHistory","0");
 try{await fetch(FORM,{method:"POST",mode:"no-cors",body:f});
-writeLock(name,r.value);b.disabled=true;
+writeLock(name,r.value);b.disabled=true;setTimeout(function(){b.disabled=false},4000);
 show("تم تسجيل "+r.value+" ل"+name+". شكراً.","ok");
 }catch(e){b.disabled=false;show("حصلت مشكلة في الإرسال. جرّب تاني.","err")}
 };
