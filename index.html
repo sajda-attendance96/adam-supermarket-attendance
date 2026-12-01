@@ -40,6 +40,7 @@ var FORM="https://docs.google.com/forms/d/e/1FAIpQLSf-Hhva9pNkH3DjOjZ7vF9caMxead
 var TEST=location.hash==="#test";
 var LOCK_MS=12*3600*1000, LK="att_last_v1"; var LOCK_EPOCH=1796049482808;
 var RESET_HASH="806d299d9e4d7269a7f8604c309b89da4e41a6f10161d33140f297fefffe53fc";
+var MANAGER_HASH="4321376e8c0d9223e7ebd567baaaf38a51c0f6f5360bc3f0439c4dc59f251670";
 var KEYS={"حضور":"att_in_v2","انصراف":"att_out_v2"}, OUT_MAX_MS=20*3600*1000;
 function rawGet(k){var v=null;try{v=localStorage.getItem(k)}catch(e){}
 if(!v){var m=document.cookie.match(new RegExp("(?:^|; )"+k+"=([^;]*)"));if(m)v=decodeURIComponent(m[1])}return v}
@@ -49,6 +50,8 @@ var o=parse(rawGet("att_last_v1"));if(o&&o.type===type)return o;return null}
 function writeLock(name,type){var v=Date.now()+"|"+name+"|"+type,k=KEYS[type];try{localStorage.setItem(k,v)}catch(e){}
 document.cookie=k+"="+encodeURIComponent(v)+"; max-age="+(OUT_MAX_MS/1000)+"; path=/; SameSite=Lax"}
 function clearLock(){var ks=["att_in_v2","att_out_v2","att_last_v1"];ks.forEach(function(k){try{localStorage.removeItem(k)}catch(e){}document.cookie=k+"=; max-age=0; path=/"})}
+function mgrOn(){return !!rawGet("att_mgr_once")}
+function mgrOff(){try{localStorage.removeItem("att_mgr_once")}catch(e){}document.cookie="att_mgr_once=; max-age=0; path=/"}
 function lockLeft(){return 0}
 function fmt(ms){var h=Math.floor(ms/3600000),m=Math.ceil((ms%3600000)/60000);if(m===60){h++;m=0}return ((h?h+" ساعة ":"")+(m?m+" دقيقة":"")).trim()}
 function checkLock(type){var now=Date.now(),inn=readLock("حضور"),out=readLock("انصراف");
@@ -58,6 +61,8 @@ if(out&&out.t>inn.t){show("الجهاز ده سجّل انصراف ("+out.name+"
 return false}
 async function sha(t){var b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
 (async function(){var m=location.hash.match(/^#reset=(.+)$/);if(m&&RESET_HASH&&(await sha(m[1]))===RESET_HASH){clearLock();history.replaceState(null,"",location.pathname);show("تم فتح الجهاز ده للتسجيل.","ok");return}
+var g=location.hash.match(/^#mgr=(.+)$/);if(g&&MANAGER_HASH&&(await sha(g[1]))===MANAGER_HASH){var ts=String(Date.now());try{localStorage.setItem("att_mgr_once",ts)}catch(e){}
+document.cookie="att_mgr_once="+ts+"; max-age=86400; path=/; SameSite=Lax";history.replaceState(null,"",location.pathname);show("وضع المديرة شغال: التسجيل الجاي هيتم من غير قفل الجهاز (مرة واحدة بس).","ok");return}
 })();
 function $(i){return document.getElementById(i)}
 function show(t,c){var m=$("msg");m.className=c;m.textContent=t;m.style.display="block"}
@@ -78,7 +83,8 @@ $("go").onclick=async function(){
 var name=$("name").value, code=$("code").value.trim(), r=document.querySelector("input[name=t]:checked");
 if(!name||!code||!r){show("كمّل الاسم والكود واختار حضور أو انصراف.","err");return}
 if(code!=="123"){show("كود المحل غلط.","err");return}
-if(!TEST&&checkLock(r.value))return;
+var mgr=mgrOn();
+if(!TEST&&!mgr&&checkLock(r.value))return;
 var b=$("go");b.disabled=true;show("بتأكد من مكانك... اسمح للموقع لما الموبايل يسأل. ممكن ياخد لحد نص دقيقة.","info");
 if(!navigator.geolocation){b.disabled=false;show(why({code:-1}),"err");return}
 var p;
@@ -95,6 +101,7 @@ var f=new URLSearchParams();
 f.append("entry.1290060774",name);f.append("entry.1967929438","1ad176ec4ba1eee4");f.append("entry.1764028682",r.value);
 f.append("fvv","1");f.append("pageHistory","0");
 try{await fetch(FORM,{method:"POST",mode:"no-cors",body:f});
+if(mgr)mgrOff();
 writeLock(name,r.value);b.disabled=true;setTimeout(function(){b.disabled=false},4000);
 show("تم تسجيل "+r.value+" ل"+name+". شكراً.","ok");
 }catch(e){b.disabled=false;show("حصلت مشكلة في الإرسال. جرّب تاني.","err")}
