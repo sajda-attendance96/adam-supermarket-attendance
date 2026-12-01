@@ -77,7 +77,7 @@ return "حصلت مشكلة في تحديد الموقع. جرّب تاني."+HI
 $("go").onclick=async function(){
 var name=$("name").value, code=$("code").value.trim(), r=document.querySelector("input[name=t]:checked");
 if(!name||!code||!r){show("كمّل الاسم والكود واختار حضور أو انصراف.","err");return}
-if(code!=="5173"){show("كود المحل غلط.","err");return}
+if(code!=="123"){show("كود المحل غلط.","err");return}
 if(!TEST&&checkLock(r.value))return;
 var b=$("go");b.disabled=true;show("بتأكد من مكانك... اسمح للموقع لما الموبايل يسأل. ممكن ياخد لحد نص دقيقة.","info");
 if(!navigator.geolocation){b.disabled=false;show(why({code:-1}),"err");return}
